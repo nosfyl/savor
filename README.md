@@ -17,6 +17,7 @@
 - **Timers**: as many as you like, kept on your ship, so they ring on every device and as a notification.
 - **Cook**: one step at a time in big type, with the screen kept on, read aloud if you want, then a rating and a note for next time.
 - **Plan** the week, **shop** for it by aisle minus what you have, and put it away in the **pantry**, which knows what to use up and what you can make.
+- **Right-click** anything, or hold a finger on it: recipes, ingredients, steps, planned meals, the list, the pantry and timers.
 - **Public recipes**: the globe on a recipe puts it on your public page.
 - **Share** with other ships, as a link or as text. Export everything as one file.
 
