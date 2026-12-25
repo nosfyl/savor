@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timers</title>
+<link rel="stylesheet" href="/apps/vantage/widget.css">
+<style>
+  html { overflow: hidden; } body { padding: 8px 10px; } #l { max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
+  .e { display: flex; gap: 8px; padding: 4px 2px; align-items: baseline; cursor: pointer; border-radius: 5px; } .e:hover { background: rgba(var(--acc-rgb), .07); } .e span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .e b { color: var(--acc); font-weight: 500; font-variant-numeric: tabular-nums; } .e.off { opacity: .45; text-decoration: line-through; } .e.big b { font-size: 20px; }
+  @media (hover: none) { .e { padding: 9px 2px; } }
+</style>
+</head>
+<body><div id="l"></div>
+<script src="/apps/vantage/widget.js"></script>
+<script>
+  const API = '/apps/savor/api/', l = document.getElementById('l'), row = (cls, a, b, f) => { const e = document.createElement('div'), s = document.createElement('span'), c = document.createElement('b'); e.className = 'e ' + cls; s.textContent = a; c.textContent = b; e.append(s, c); e.onclick = f; return e; };
+  const go = (p) => vantage.open('/apps/savor#/' + p), none = (t, p) => l.replaceChildren(row('dim', t, '', () => go(p)));
+  const get = async (p) => { const r = await fetch(API + p); if (!r.ok) throw Error(); return r.json(); };
+  const every = (s, f) => { const run = () => { if (!document.hidden) f().catch(() => none('No answer', '')); }; run(); setInterval(run, s * 1000); document.addEventListener('visibilitychange', run); vantage.on('refresh', run); };
+  let ts = []; const clock = (s) => { const o = s < 0; s = Math.abs(Math.ceil(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (o ? '+' : '') + (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+  const draw = () => ts.length ? l.replaceChildren(...ts.map((t) => row('big', t.b.label || 'Timer', clock(t.at == null ? t.b.left : (t.at - Date.now()) / 1000), () => go(t.b.r ? 'r/' + t.b.r : '')))) : none('No timers', '');
+  every(10, async () => { ts = (await get('rev')).timers.sort((a, b) => (a.at ?? 9e15) - (b.at ?? 9e15)); draw(); }); setInterval(() => { if (ts.length && !document.hidden) draw(); }, 1000);
+</script>
+</body>
+</html>

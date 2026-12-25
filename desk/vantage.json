@@ -1,0 +1,9 @@
+{
+  "public": "/savor",
+  "search": "/apps/savor/api/search",
+  "widgets": [
+    {"id": "timers", "title": "Timers", "url": "/apps/savor/widgets/timers", "width": 240, "height": 110},
+    {"id": "tonight", "title": "Tonight", "url": "/apps/savor/widgets/tonight", "width": 260, "height": 110},
+    {"id": "list", "title": "Shopping", "url": "/apps/savor/widgets/list", "width": 240, "height": 240}
+  ]
+}

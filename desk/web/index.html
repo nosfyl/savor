@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Savor</title>
+  <meta name="theme-color" content="#0b0805">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Savor">
+  <link rel="icon" type="image/png" href="/apps/savor/icon">
+  <link rel="apple-touch-icon" href="/apps/savor/icon">
+  <link rel="manifest" href="/apps/savor/manifest" crossorigin="use-credentials">
+  <link rel="stylesheet" href="/apps/savor/style">
+  <script>
+    // before anything paints: Vantage's colours if we're in its window (as it last told us), else light or dark as the system is
+    (() => {
+      const el = document.documentElement, framed = parent !== window;
+      el.classList.toggle('framed', framed);
+      let look = null; try { look = framed && JSON.parse(localStorage.getItem('savor.look')); } catch {}
+      el.classList.toggle('light', look ? !!look.light : matchMedia('(prefers-color-scheme: light)').matches);
+      if (look) for (const k in look.vars) el.style.setProperty(k, look.vars[k]);
+    })();
+  </script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/"><img src="/apps/savor/icon" alt="" width="22" height="22"><span id="brandname">Savor</span></a>
+    <nav class="tabs" id="tabs"></nav>
+    <span class="grow"></span>
+    <input id="q" type="search" placeholder="Find" spellcheck="false" autocomplete="off" aria-label="Find a recipe, tag or ingredient">
+    <button class="ib" id="tbtn" aria-label="New timer"></button>
+    <button class="ib own" id="add" aria-label="Add a recipe"></button>
+    <button class="ib own" id="gear" aria-label="Settings"></button>
+  </header>
+  <main id="main"></main>
+  <div id="dock" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <script type="module" src="/apps/savor/app"></script>
+</body>
+</html>
