@@ -238,25 +238,30 @@ export const swaps = (n) => (SWAPS.find(([re]) => re.test(n.toLowerCase())) || [
 const iso = (d) => { const m = String(d || '').match(/^P(?:(\d+)D)?(?:T(?:([\d.]+)H)?(?:([\d.]+)M)?(?:[\d.]+S)?)?$/i); return m ? Math.round((m[1] || 0) * 1440 + (m[2] || 0) * 60 + +(m[3] || 0)) : 0; };
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', frac12: '½', frac14: '¼', frac34: '¾', deg: '°', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', eacute: 'é', egrave: 'è', ntilde: 'ñ', uuml: 'ü', frasl: '/' };
 const chr = (n) => { try { return String.fromCodePoint(n); } catch { return ''; } };
-export const plain = (s) => { let t = String(s ?? '').replace(/<br\s*\/?>|<\/p>|<\/li>/gi, '\n').replace(/<[^>]*>/g, ''); for (let i = 0; i < 2; i++) t = t.replace(/&#(\d+);/g, (_, d) => chr(+d)).replace(/&#x([0-9a-f]+);/gi, (_, d) => chr(parseInt(d, 16))).replace(/&([a-z0-9]+);/gi, (a, n) => ENT[n] ?? ENT[n.toLowerCase()] ?? a); return t.replace(/[ \t\u00a0]+/g, ' ').trim(); };
+// pages put text in all sorts of wrappers: {name}, {'@value'}, a list of those. never let one become '[object Object]'
+const word = (x, d = 0) => { if (x == null || typeof x === 'boolean' || d > 5) return ''; if (typeof x !== 'object') return String(x); for (const v of Array.isArray(x) ? x : [x['@value'], x.name, x.text, x.value]) { const w = word(v, d + 1); if (w) return w; } return ''; };
+export const plain = (s) => { let t = word(s).replace(/<br\s*\/?>|<\/p>|<\/li>/gi, '\n').replace(/<[^>]*>/g, ''); for (let i = 0; i < 2; i++) t = t.replace(/&#(\d+);/g, (_, d) => chr(+d)).replace(/&#x([0-9a-f]+);/gi, (_, d) => chr(parseInt(d, 16))).replace(/&([a-z0-9]+);/gi, (a, n) => ENT[n] ?? ENT[n.toLowerCase()] ?? a); return t.replace(/[ \t\u00a0]+/g, ' ').trim(); };
 const list = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 const isRecipe = (o) => o && typeof o === 'object' && list(o['@type']).some((t) => /(^|\/)Recipe$/.test(t));
 function find(o, depth = 0) { if (!o || typeof o !== 'object' || depth > 8) return null; if (isRecipe(o)) return o; for (const v of Array.isArray(o) ? o : Object.values(o)) { const r = find(v, depth + 1); if (r) return r; } return null; }
-const pic = (x) => { const i = list(x)[0]; return typeof i === 'string' ? i : i?.url ? pic(i.url) : ''; };
+// {'@id': …} stands for something described elsewhere on the page
+function lookup(docs, id) { let hit = null; const walk = (o, d) => { if (hit || !o || typeof o !== 'object' || d > 8) return; if (o['@id'] === id && Object.keys(o).length > 1) { hit = o; return; } for (const v of Object.values(o)) walk(v, d + 1); }; walk(docs, 0); return hit; }
+const pic = (x) => { const i = list(x)[0]; return typeof i === 'string' ? i : i?.url || i?.contentUrl ? pic(i.url || i.contentUrl) : ''; };
 function steps(x) {
   if (typeof x === 'string') return plain(x).split(/\n+/).map((s) => s.trim()).filter(Boolean);
   return list(x).flatMap((s) => (typeof s === 'string' ? steps(s) : /HowToSection/.test(s['@type']) ? [...(s.name ? ['# ' + plain(s.name)] : []), ...steps(s.itemListElement)] : [plain(s.text || s.name || '').replace(/\n+/g, ' ')])).filter(Boolean);
 }
 export function parsePage(html, url = '') {
-  const re = /<script[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi; let m, r = null;
-  while (!r && (m = re.exec(html))) { const t = m[1].trim().replace(/^<!\[CDATA\[|\]\]>$/g, ''); for (const tryit of [t, t.replace(/[\u0000-\u001f]+/g, ' '), t.replace(/[\u0000-\u001f]+/g, ' ').replace(/,\s*([}\]])/g, '$1')]) { try { r = find(JSON.parse(tryit)); break; } catch {} } }
+  const re = /<script[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi, docs = []; let m, r = null;
+  while ((m = re.exec(html))) { const t = m[1].trim().replace(/^<!\[CDATA\[|\]\]>$/g, ''); for (const tryit of [t, t.replace(/[\u0000-\u001f]+/g, ' '), t.replace(/[\u0000-\u001f]+/g, ' ').replace(/,\s*([}\]])/g, '$1')]) { try { const j = JSON.parse(tryit); docs.push(j); r ||= find(j); break; } catch {} } }
   if (!r) return null;
-  const y = list(r.recipeYield).map(String).find((s) => /\d/.test(s)) || '', serves = +(y.match(/\d+/) || [0])[0];
+  const real = (x) => { const o = list(x).flat()[0]; return o && typeof o === 'object' && o['@id'] && !o.name && !o.url ? lookup(docs, o['@id']) || o : o; };
+  const y = list(r.recipeYield).map((v) => (v && typeof v === 'object' ? [word(v), word(v.unitText)].filter(Boolean).join(' ') : String(v))).find((s) => /\d/.test(s)) || '', serves = +(y.match(/\d+/) || [0])[0];
   let host = ''; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch {}
   return {
     name: plain(r.name), serves: serves || 4, yield: /[a-z]/i.test(y) && !/serv|people|portion/i.test(y) ? plain(y) : '', prep: iso(r.prepTime), cook: iso(r.cookTime) || Math.max(0, iso(r.totalTime) - iso(r.prepTime)),
     ings: list(r.recipeIngredient || r.ingredients).map((s) => plain(s).replace(/\s+/g, ' ')).filter(Boolean).join('\n'), steps: steps(r.recipeInstructions).join('\n\n'),
-    tags: [...new Set([...list(r.recipeCategory), ...list(r.recipeCuisine)].flatMap((s) => plain(s).split(',')).map((s) => s.trim().toLowerCase()).filter((s) => s && s.length < 20))].slice(0, 5), src: url, by: plain(list(r.author)[0]?.name || list(r.author)[0] || host).slice(0, 80), img: pic(r.image),
+    tags: [...new Set([...list(r.recipeCategory), ...list(r.recipeCuisine)].flatMap((s) => plain(s).split(',')).map((s) => s.trim().toLowerCase()).filter((s) => s && s.length < 20))].slice(0, 5), src: url, by: (plain(real(r.author)) || host).slice(0, 80), img: pic(real(r.image)),
   };
 }
 // a recipe someone pasted: a name, what goes in, then what to do
