@@ -2,7 +2,7 @@
 @font-face { font-family: "JetBrains Mono"; font-weight: 100 800; font-display: swap; src: url(/apps/savor/fonts/jetbrains) format("woff2"); }
 @font-face { font-family: "Share Tech Mono"; font-display: swap; src: url(/apps/savor/fonts/sharetech) format("woff2"); }
 
-/* Vantage's tokens, in saffron. in its window it sets --acc and friends on <html> */
+/* Vantage's tokens, in saffron. with a Vantage about, --acc and friends are set on <html>, and .van has its plain backgrounds */
 :root {
   --acc: #f5b34a; --acc-rgb: 245, 179, 74;
   --text: #eaeaea; --text2: #b9b0a3; --dim: #978873; --faint: #5d5345;
@@ -17,6 +17,7 @@ html.light {
   --ok: #0b7a33; --warn: #9a5200; --bad: #c42b2b; --violet: #6b41c4;
   --bg: #f1ebe1; --solid: #fdfaf5; --glass: rgba(253, 250, 245, .95);
 }
+html.van { --bg: #000; --solid: #05090b; --glass: rgba(2, 5, 7, .9); } html.van.light { --text: #131b20; --bg: #e9eef1; --solid: #f7fafb; --glass: rgba(252, 253, 254, .95); }
 :root {
   --line: rgba(var(--acc-rgb), .14); --line2: rgba(var(--acc-rgb), .3); --tint: rgba(var(--acc-rgb), .05); --tint2: rgba(var(--acc-rgb), .11);
   --panel: rgba(var(--acc-rgb), .035);

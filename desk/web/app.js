@@ -23,11 +23,10 @@ const ib = (i, label, onclick, on) => h('button', { class: 'ib' + (on ? ' on' : 
 // ---------------------------------------------------------------- vantage: wear its colours, go where it says
 const tell = (m) => { if (parent !== window) parent.postMessage(m, location.origin); };
 addEventListener('message', (e) => {
-  if (parent === window || e.source !== parent || e.origin !== location.origin || !e.data) return; const m = e.data, root = document.documentElement;
+  if (parent === window || e.source !== parent || e.origin !== location.origin || !e.data) return; const m = e.data;
   if (m.vantage === 'go' && typeof m.path === 'string') location.hash = m.path.split('#')[1] || '#/';
-  else if (m.vantage === 'theme' && m.vars) { root.classList.toggle('light', !!m.light); for (const k in m.vars) if (/^--[a-z0-9-]+$/.test(k)) root.style.setProperty(k, m.vars[k]); save('look', { light: !!m.light, vars: m.vars }); }
+  else if (m.vantage === 'theme' && m.vars) { wear(m); save('look', { light: !!m.light, vars: m.vars }); }
 });
-if (parent === window) matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => document.documentElement.classList.toggle('light', e.matches));
 
 // ---------------------------------------------------------------- the ship
 let S = null;
