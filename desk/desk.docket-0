@@ -2,7 +2,7 @@
     info+'A recipe rolodex: scaling, timers, a cook mode, a week plan, a shopping list and what is in the pantry.'
     color+0xf2.a93b
     image+'/apps/savor/icon'
-    version+[0 1 3]
+    version+[0 1 4]
     website+'https://github.com/nosfyl/savor'
     license+'MIT'
     base+'savor'

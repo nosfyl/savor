@@ -2,9 +2,14 @@
 ::
 ::    GET    /api/state        everything
 ::    GET    /api/rev          {rev, timers}: has anything changed?
-::    POST   /api/rec          {kind, b}: a new record, answers {id}
-::    POST   /api/rec/<id>     {kind, b}: replace that record
+::    POST   /api/rec          {kind: 'recipe', b}: a new one, answers {id}
+::    POST   /api/rec/<id>     {kind, b}: replace that one
 ::    DELETE /api/rec/<id>
+::    POST   /api/ops          {ops: [{id, kind, at, b}]}: the list, the plan, the
+::                             pantry and the log, one thing at a time. b is null
+::                             for gone. answers {was, rev, took}
+::    POST   /api/mate/<ship>  share the list and the plan with them, or say yes
+::    DELETE /api/mate/<ship>  don't, or no longer
 ::    POST   /api/settings     any json object up to 32 kB
 ::    POST   /api/photo        a jpeg as the body, answers {id}
 ::    GET    /photo/<id>       DELETE /api/photo/<id>
@@ -23,6 +28,12 @@
 ::    GET    /savor/json             {ship, title, recs: [{id, slug, at, b}]}
 ::    GET    /savor/<slug>/json  /savor/<slug>/photo
 ::
+::    ops: each thing has an id made up by whoever added it, and the time it
+::    was last changed. the later change wins, wherever it comes from and
+::    in whatever order: a phone that was out of reach, or another ship.
+::    so sending one twice does nothing, and everyone ends up the same.
+::    a household is ships passing these on to each other
+::
 ::    what's in a record (b) is the page's business; the agent checks its
 ::    kind and size, and that it's a json object.  timers live here so they
 ::    still ring when no page is open, and show on every device
@@ -33,7 +44,25 @@
 +$  rec    [=kind at=@da body=@t]
 +$  timer  [at=(unit @da) text=@t body=@t]
 +$  gift   [from=ship at=@da body=@t]
-+$  versioned-state  $%(state-0)
++$  soft   ?(%cook %plan %shop %pantry)
++$  entry  [kind=soft at=@ud body=@t]    ::  at in unix ms; no body: it's gone
++$  op     [id=@ta =entry]
++$  mate   ?(%sent %got %on %no)         ::  asked, asked us, sharing, can't
++$  versioned-state  $%(state-0 state-1)
++$  state-1
+  $:  %1
+      next=@ud
+      rev=@ud
+      recs=(map @ud rec)
+      photos=(map @ud octs)
+      settings=@t
+      timers=(map @ta timer)
+      gifts=(map @ud gift)
+      links=(map @ta @ud)
+      items=(map @ta entry)
+      mates=(map ship mate)
+      loans=(map [ship @ud] @t)           ::  their recipes that are on the plan
+  ==
 +$  state-0
   $:  %0
       next=@ud
@@ -64,10 +93,11 @@
 ++  max-page    8.000.000
 ++  max-gifts   100  ::  waiting to be looked at, from everyone
 ++  max-each    10   ::  and from any one ship
+++  max-items   20.000
 --
 ::
 %-  agent:dbug
-=|  state-0
+=|  state-1
 =*  state  -
 ^-  agent:gall
 =<
@@ -83,7 +113,9 @@
 ++  on-load
   |=  =vase
   ^-  (quip card _this)
-  [binds:hc this(state !<(versioned-state vase))]
+  =/  old  !<(versioned-state vase)
+  =/  new=state-1  ?-(-.old %1 old, %0 (upgrade:hc old))
+  [binds:hc this(state new)]
 ++  on-poke
   |=  [=mark =vase]
   ^-  (quip card _this)
@@ -131,6 +163,12 @@
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
   ?:  ?=([?(%hark %send) *] wire)  `this
+  ?:  ?=([%mate @ ~] wire)
+    ::  they have no Savor, or one that's too old for this
+    ::
+    =/  who  (slav %p i.t.wire)
+    ?.  &(?=([%poke-ack ~ *] sign) =([~ %sent] (~(get by mates) who)))  `this
+    `this(rev +(rev), mates (~(put by mates) who %no))
   (on-agent:def wire sign)
 ++  on-leave  on-leave:def
 ++  on-fail   on-fail:def
@@ -139,7 +177,7 @@
 |_  =bowl:gall
 ++  handle
   |=  [eyre-id=@ta req=inbound-request:eyre]
-  ^-  (quip card state-0)
+  ^-  (quip card state-1)
   =/  give  (cury give-simple-payload:app:server eyre-id)
   =/  code  |=(n=@ud `(list card)`(give [[n ~] ~]))
   =/  made
@@ -167,13 +205,21 @@
     ?+  site  (code 404)
       ~                                 (give (ok 'text/html' (file /web/index/html)))
       [%$ ~]                            (give (ok 'text/html' (file /web/index/html)))
+      [%sw ~]
+        %-  give
+        :_  `(file /web/sw/js)
+        :-  200
+        :~  ['content-type' 'text/javascript']
+            ['cache-control' 'no-cache']
+            ['service-worker-allowed' '/apps/savor']
+        ==
       [%starters ~]                     (give (ok 'text/javascript' (file /web/starters/js)))
       [%manifest ~]                     (give (ok 'application/manifest+json' (as-octs:mimes:html (en:json:html manifest))))
       [%widgets ?(%timers %tonight %list) ~]  (give (ok 'text/html' (file /web/widgets/[i.t.site]/html)))
       [%photo @ ~]                      (give (photo (rush i.t.site dem)))
     ==
   =/  was  state
-  =;  [cards=(list card) new=state-0]
+  =;  [cards=(list card) new=state-1]
     ?:  =(new was)  [cards new]
     [cards new(rev +(rev.was))]
   ?+    t.site  [(code 404) state]
@@ -210,7 +256,37 @@
     =/  r  (parse-rec body)
     ?~  r  [(code 400) state]
     ?.  =(kind.u.r kind.u.old)  [(code 400) state]
-    [(made u.id) state(recs (~(put by recs) u.id u.r(at at.u.old)))]
+    =.  recs  (~(put by recs) u.id u.r(at at.u.old))
+    [(weld (made u.id) (changed u.id)) state]
+  ::
+      [%ops ~]
+    ?.  post  [(code 405) state]
+    =/  j    (object body 1.048.576)
+    =/  ops  ?~(j ~ (parse-ops (field u.j 'ops')))
+    ?~  ops  [(code 400) state]
+    =/  was  rev
+    =^  took  state  (blend u.ops)
+    :_  state
+    %+  weld  (pass-on took ~)
+    %-  give
+    %-  json-response:gen:server
+    =,  enjs:format
+    (pairs ~[was+(numb was) rev+(numb ?~(took was +(was))) took+(numb (lent took))])
+  ::
+      [%mate @ ~]
+    =/  who  (slaw %p i.t.t.site)
+    ?~  who  [(code 400) state]
+    ?:  =(u.who our.bowl)  [(code 400) state]
+    =/  m  (~(get by mates) u.who)
+    ?:  del
+      ?~  m  [(code 204) state]
+      [[(say u.who 'no' ~) (code 204)] state(mates (~(del by mates) u.who))]
+    ?.  post  [(code 405) state]
+    ?:  ?=([~ %on] m)  [(code 204) state]
+    ?.  ?=([~ %got] m)
+      [[(say u.who 'ask' ~) (code 204)] state(mates (~(put by mates) u.who %sent))]
+    :_  state(mates (~(put by mates) u.who %on))
+    [(say u.who 'yes' ~) (weld (catch-up u.who) (code 204))]
   ::
       [%settings ~]
     ?.  post  [(code 405) state]
@@ -309,6 +385,285 @@
     ?:  (~(has by links) p.slug)  [(code 409) state]
     :_  state(links (~(put by links) p.slug u.id))
     (give (json-response:gen:server (frond:enjs:format %slug slug)))
+  ==
+::
+::  the list, the plan, the pantry and the log
+::
+::  +blend: take the changes that are news to us
+::
+++  blend
+  |=  ops=(list op)
+  ^-  [(list op) state-1]
+  =|  took=(list op)
+  |-
+  ?^  ops
+    =/  new  entry.i.ops
+    =/  old  (~(get by items) id.i.ops)
+    =/  stale
+      ?~  old  (gte ~(wyt by items) max-items)
+      ?|  !=(kind.new kind.u.old)
+          (lth at.new at.u.old)
+          &(=(at.new at.u.old) (lte body.new body.u.old))
+      ==
+    ?:  stale  $(ops t.ops)
+    =.  items  (~(put by items) id.i.ops new)
+    $(ops t.ops, took [i.ops took])
+  ?~  took  [~ state]
+  ::  what went two months ago needn't be remembered
+  ::
+  =/  long  (unm:chrono:userlib (sub now.bowl ~d60))
+  =.  items
+    %-  ~(gas by *(map @ta entry))
+    (skip ~(tap by items) |=([@ta e=entry] &(=('' body.e) (lth at.e long))))
+  [(flop took) state]
+::  +parse-ops: all of them, or ~ if any is wrong
+::
+++  parse-ops
+  |=  j=json
+  ^-  (unit (list op))
+  ?.  ?=([%a *] j)  ~
+  =/  all
+    %+  turn  p.j
+    |=  o=json
+    ^-  (unit op)
+    =/  id  (field o 'id')
+    =/  k   (field o 'kind')
+    =/  at  (field o 'at')
+    =/  b   (field o 'b')
+    ?.  &(?=([%s *] id) ?=([%s *] k) ?=([%n *] at) ?=(?(~ [%o *]) b))  ~
+    ?.  &(((sane %ta) p.id) !=('' p.id) (lte (met 3 p.id) 40) ?=(soft p.k))  ~
+    =/  n     (rush p.at dem)
+    =/  body  ?~(b '' (en:json:html b))
+    ?.  &(?=(^ n) (lte (met 3 body) 16.384))  ~
+    `[p.id p.k u.n body]
+  ?:  (lien all |=(o=(unit op) ?=(~ o)))  ~
+  `(murn all same)
+::
+::  a household
+::
+::  +say: always on the one wire, so they hear things in order
+::
+++  say
+  |=  [who=ship what=@t more=(list [@t json])]
+  ^-  card
+  =/  j=json  (pairs:enjs:format [savor+s+what more])
+  [%pass /mate/(scot %p who) %agent [who %savor] %poke %json !>(j)]
+::  +say-ops: some changes, and the recipes they need
+::
+++  say-ops
+  |=  [who=ship what=@t ops=(list op)]
+  ^-  card
+  =/  refs=(set [ship @ud])
+    (~(gas in *(set [ship @ud])) (murn ops |=(o=op (meal entry.o))))
+  %^  say  who  what
+  :~  :+  'ops'  %a
+      %+  turn  ops
+      |=  o=op
+      ^-  json
+      =,  entry.o
+      (pairs:enjs:format ~[id+s+id.o kind+s+kind at+(numb:enjs:format at) b+?:(=('' body) ~ (fall (de:json:html body) ~))])
+      ['recs' (lend ~(tap in refs))]
+  ==
+++  lend
+  |=  refs=(list [who=ship id=@ud])
+  ^-  json
+  :-  %a
+  %+  murn  refs
+  |=  [who=ship id=@ud]
+  ^-  (unit json)
+  =/  body=(unit @t)
+    ?.  =(who our.bowl)  (~(get by loans) who id)
+    (bind (~(get by recs) id) |=(r=rec body.r))
+  =/  j  ?~(body ~ (de:json:html u.body))
+  ?.  ?=([~ %o *] j)  ~
+  ::  the photo is only a number of ours
+  ::
+  =/  b=json  o+(~(del by (~(del by p.u.j) 'photo')) 'fav')
+  `(pairs:enjs:format ~[o+s+(scot %p who) r+(numb:enjs:format id) b+b])
+::  +meal: whose recipe a planned meal is, and which
+::
+++  meal
+  |=  e=entry
+  ^-  (unit [ship @ud])
+  ?.  &(?=(%plan kind.e) !=('' body.e))  ~
+  =/  j  (de:json:html body.e)
+  ?~  j  ~
+  =/  o  (field u.j 'o')
+  =/  r  (field u.j 'r')
+  ?.  &(?=([%s *] o) ?=([%n *] r))  ~
+  (both (slaw %p p.o) (rush p.r dem))
+++  sharing
+  ^-  (list ship)
+  (murn ~(tap by mates) |=([s=ship m=mate] ?.(?=(%on m) ~ `s)))
+::  +pass-on: tell the others, except whoever told us
+::
+++  pass-on
+  |=  [ops=(list op) but=(unit ship)]
+  ^-  (list card)
+  =/  ours  (skim ops |=(o=op ?=(?(%shop %plan) kind.entry.o)))
+  ?~  ours  ~
+  %+  murn  sharing
+  |=(s=ship ?:(=(but `s) ~ `(say-ops s 'ops' ours)))
+::  +changed: a recipe was edited. is it on the plan?
+::
+++  changed
+  |=  id=@ud
+  ^-  (list card)
+  =/  to  sharing
+  ?~  to  ~
+  ?.  (lien ~(tap by items) |=([@ta e=entry] =((meal e) `[our.bowl id])))  ~
+  %+  turn  `(list ship)`to
+  |=(s=ship (say s 'ops' ~[['ops' a+~] ['recs' (lend [our.bowl id] ~)]]))
+::  +catch-up: all there is, for one who has just joined. not old meals, nor
+::  what's gone: clearing a list of your own mustn't clear one you join
+::
+++  catch-up
+  |=  who=ship
+  ^-  (list card)
+  =/  d  (yore (sub now.bowl ~d8))
+  =/  two  |=(n=@ud ?:((lth n 10) (cat 3 '0' (nu n)) (nu n)))
+  =/  from  (rap 3 (nu y.d) '-' (two m.d) '-' (two d.t.d) ~)
+  =/  ops
+    %+  skim  ~(tap by items)
+    |=  [@ta e=entry]
+    ?:  =('' body.e)  |
+    ?:  ?=(%shop kind.e)  &
+    ?.  ?=(%plan kind.e)  |
+    =/  j  (de:json:html body.e)
+    =/  on  ?~(j ~ (field u.j 'd'))
+    &(?=([%s *] on) (aor from p.on))
+  ?~  ops  ~
+  [(say-ops who 'all' ops) ~]
+::  +household: what another ship has to say about it
+::
+++  household
+  |=  [what=@t j=json]
+  ^-  (quip card state-1)
+  =*  src  src.bowl
+  =/  m  (~(get by mates) src)
+  ?+    what  !!
+      %ask
+    ?:  ?=([~ %got] m)  `state
+    ?:  ?=([~ ?(%sent %on)] m)
+      :_  state(rev +(rev), mates (~(put by mates) src %on))
+      [(say src 'yes' ~) (catch-up src)]
+    ?>  (lth (lent (skim ~(val by mates) |=(n=mate ?=(%got n)))) max-each)
+    :-  (tell (rap 3 (scot %p src) ' wants to share a shopping list and a plan with you' ~) '/')
+    state(rev +(rev), mates (~(put by mates) src %got))
+  ::
+      %yes
+    ?.  ?=([~ ?(%sent %no)] m)  `state
+    :_  state(rev +(rev), mates (~(put by mates) src %on))
+    %+  weld  (catch-up src)
+    (tell (rap 3 (scot %p src) ' now shares your shopping list and plan' ~) '/')
+  ::
+      %no
+    ?~  m  `state
+    `state(rev +(rev), mates (~(del by mates) src))
+  ::
+      ?(%ops %all)
+    ?>  ?=([~ %on] m)
+    =/  ops  (need (parse-ops (field j 'ops')))
+    =?  items  ?=(%all what)
+      %-  ~(gas by items)
+      %+  murn  ops
+      |=  o=op
+      =/  e  (~(get by items) id.o)
+      ?.  &(?=(^ e) =('' body.u.e) =(kind.u.e kind.entry.o))  ~
+      `[id.o u.e(at 0)]
+    =^  took  state  (blend (skim ops |=(o=op ?=(?(%shop %plan) kind.entry.o))))
+    ::  keep the recipes that a planned meal needs, and only those
+    ::
+    =/  refs
+      %-  ~(gas in *(set [ship @ud]))
+      (murn ~(tap by items) |=([@ta e=entry] (meal e)))
+    =/  rs  (field j 'recs')
+    =.  loans
+      %-  ~(gas by loans)
+      ?.  ?=([%a *] rs)  ~
+      %+  murn  p.rs
+      |=  r=json
+      ^-  (unit [[ship @ud] @t])
+      =/  o  (field r 'o')
+      =/  n  (field r 'r')
+      =/  b  (field r 'b')
+      ?.  &(?=([%s *] o) ?=([%n *] n) ?=([%o *] b))  ~
+      =/  ref   (both (slaw %p p.o) (rush p.n dem))
+      =/  body  (en:json:html b)
+      ?~  ref  ~
+      ?:  |(=(our.bowl -.u.ref) (gth (met 3 body) 65.536))  ~
+      `[u.ref body]
+    =.  loans
+      %-  ~(gas by *(map [ship @ud] @t))
+      (skim ~(tap by loans) |=([k=[ship @ud] @t] (~(has in refs) k)))
+    [(pass-on took `src) state(rev +(rev))]
+  ==
+::  +upgrade: the list and the pantry were one record each, and what was on
+::  the plan said nothing of whose recipe it was
+::
+++  upgrade
+  |=  old=state-0
+  ^-  state-1
+  =,  enjs:format
+  =/  us  (scot %p our.bowl)
+  =/  name
+    |=  id=@ud
+    ^-  json
+    =/  r  (~(get by recs.old) id)
+    =/  j  ?~(r ~ (de:json:html body.u.r))
+    ?~(j ~ (field u.j 'name'))
+  =/  num  |=(j=json ^-((unit @ud) ?.(?=([%n *] j) ~ (rush p.j dem))))
+  =/  items
+    %-  ~(gas by *(map @ta entry))
+    %-  zing
+    %+  turn  ~(tap by recs.old)
+    |=  [id=@ud r=rec]
+    ^-  (list op)
+    =/  at  (unm:chrono:userlib at.r)
+    =/  j   (de:json:html body.r)
+    =/  as  (cat 3 'm' (nu id))
+    ?.  ?=([~ %o *] j)  ~
+    ?-    kind.r
+        %recipe  ~
+        %cook    [as %cook at body.r]~
+        %plan
+      =/  n  (num (field u.j 'r'))
+      =/  b  (~(gas by p.u.j) ~[o+s+us c+(numb at) n+?~(n ~ (name u.n))])
+      [as %plan at (en:json:html o+b)]~
+    ::
+        ?(%shop %pantry)
+      =/  l  (field u.j 'items')
+      ?.  ?=([%a *] l)  ~
+      =/  i  0
+      |-  ^-  (list op)
+      ?~  p.l  ~
+      ?.  ?=([%o *] i.p.l)  $(p.l t.p.l)
+      =/  from  (field i.p.l 'from')
+      =/  b  (~(put by p.i.p.l) 'c' (numb (add at i)))
+      =?  b  ?=([%a *] from)
+        %+  ~(put by b)  'from'
+        :-  %a
+        %+  murn  p.from
+        |=  f=json
+        ^-  (unit json)
+        =/  n  (num f)
+        ?~  n  ~
+        `(pairs ~[r+s+(rap 3 us '/' (nu u.n) ~) n+(name u.n)])
+      :_  $(p.l t.p.l, i +(i))
+      [(rap 3 as '-' (nu i) ~) ?:(?=(%shop kind.r) %shop %pantry) at (en:json:html o+b)]
+    ==
+  :*  %1
+      next.old
+      +(rev.old)
+      (~(gas by *(map @ud rec)) (skim ~(tap by recs.old) |=([@ud r=rec] ?=(%recipe kind.r))))
+      photos.old
+      settings.old
+      timers.old
+      gifts.old
+      links.old
+      items
+      ~
+      ~
   ==
 ::
 ++  binds
@@ -524,8 +879,10 @@
 ::
 ++  receive
   |=  j=json
-  ^-  (quip card state-0)
+  ^-  (quip card state-1)
   ?>  ?=([%o *] j)
+  =/  what  (field j 'savor')
+  ?:  ?=([%s *] what)  (household p.what j)
   =/  body  (en:json:html j)
   ?>  (lte (met 3 body) 65.536)
   =/  name  (field j 'name')
@@ -612,8 +969,8 @@
   =/  k  (field u.j 'kind')
   =/  b  (field u.j 'b')
   ?.  &(?=([%s *] k) ?=([%o *] b))  ~
-  ?.  ?=(kind p.k)  ~
-  `[p.k now.bowl (en:json:html b)]
+  ?.  =(%recipe p.k)  ~
+  `[%recipe now.bowl (en:json:html b)]
 ++  nu  |=(n=@ud `@t`(crip (a-co:co n)))
 ++  ms  |=(d=@da `@t`(nu (unm:chrono:userlib d)))
 ++  timers-cord
@@ -631,6 +988,18 @@
     %+  turn  ~(tap by recs)
     |=  [id=@ud r=rec]
     (rap 3 '{"id":' (nu id) ',"kind":"' kind.r '","at":' (ms at.r) ',"b":' body.r '}' ~)
+  =/  is=(list @t)
+    %+  murn  ~(tap by items)
+    |=  [id=@ta e=entry]
+    ^-  (unit @t)
+    ?:  =('' body.e)  ~
+    `(rap 3 '{"id":"' id '","kind":"' kind.e '","at":' (nu at.e) ',"b":' body.e '}' ~)
+  =/  bs=(list @t)
+    %+  turn  ~(tap by loans)
+    |=  [[who=ship id=@ud] body=@t]
+    (rap 3 '{"id":"' (scot %p who) '/' (nu id) '","kind":"recipe","b":' body '}' ~)
+  =/  hs=(list @t)
+    (turn ~(tap by mates) |=([s=ship m=mate] (rap 3 '"' (scot %p s) '":"' m '"' ~)))
   =/  gs=(list @t)
     %+  turn  ~(tap by gifts)
     |=  [id=@ud g=gift]
@@ -643,7 +1012,10 @@
       ',"pals":'  (en:json:html a+(turn pals |=(p=@p s+(scot %p p))))
       ',"timers":'  timers-cord
       ',"links":{'  (rap 3 (join ',' ls))
-      '},"gifts":['  (rap 3 (join ',' gs))
+      '},"mates":{'  (rap 3 (join ',' hs))
+      '},"lent":['  (rap 3 (join ',' bs))
+      '],"items":['  (rap 3 (join ',' is))
+      '],"gifts":['  (rap 3 (join ',' gs))
       '],"recs":['  (rap 3 (join ',' rows))  ']}'
   ==
 ::

@@ -15,11 +15,14 @@
 - **Recipes**: paste a link, paste the text, or type one. Ingredients and times in the method are picked out by themselves: tap an ingredient for its conversions and swaps, tap a time to start a timer.
 - **Portions**: by servings, by multiple, by pan size, or by "I have 6 eggs". Grams or cups, using the weight of the actual ingredient.
 - **Timers**: as many as you like, kept on your ship, so they ring on every device and as a notification.
-- **Cook**: one step at a time in big type, with the screen kept on, read aloud if you want, then a rating and a note for next time.
+- **Cook**: one step at a time in big type, with the screen kept on, read aloud if you want, then a rating, a note for next time (shown when you next set out the ingredients) and what it used up.
 - **Plan** the week, **shop** for it by aisle minus what you have, and put it away in the **pantry**, which knows what to use up and what you can make.
 - **Right-click** anything, or hold a finger on it: recipes, ingredients, steps, planned meals, the list, the pantry and timers.
 - **Public recipes**: the globe on a recipe puts it on your public page.
-- **Share** with other ships, as a link or as text. Export everything as one file.
+- **Share** with other ships, as a link or as text.
+- **Household**: one shopping list and one week plan between ships, once both say yes. A planned meal brings its recipe along. Pantry, ratings and the rest of your box stay yours.
+- **No signal**: the box still opens, and what you tick, add or plan is sent when your ship is back in reach.
+- **Backup**: everything in one file, photos included, and back again.
 
 ## The public page
 

@@ -162,7 +162,7 @@ export function merge(items) {
     const k = key(it.n), kind = UNIT[it.u]?.kind || 'none';
     const to = it.done ? null : out.find((o) => !o.done && key(o.n) === k && (o.q == null || it.q == null || (UNIT[o.u]?.kind || 'none') === kind && (kind === 'vol' || kind === 'mass' || o.u === it.u)));
     if (!to) { out.push({ ...it, from: [...(it.from || [])] }); continue; }
-    to.from = [...new Set([...to.from, ...(it.from || [])])];
+    to.from = [...new Map([...to.from, ...(it.from || [])].map((f) => [f.r, f])).values()];
     if (it.q == null) continue;
     if (to.q == null) { to.q = it.q; to.u = it.u; continue; }
     if (kind === 'vol' || kind === 'mass') { const x = to.q * UNIT[to.u].f + it.q * UNIT[it.u].f, b = best(kind, x, METRIC.has(to.u) ? 'metric' : 'us'); to.q = b.q; to.u = b.u; } else to.q += it.q;
