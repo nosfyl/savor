@@ -213,6 +213,7 @@
             ['cache-control' 'no-cache']
             ['service-worker-allowed' '/apps/savor']
         ==
+      [%actions ~]                      (give (ok 'text/javascript' (file /web/actions/js)))
       [%starters ~]                     (give (ok 'text/javascript' (file /web/starters/js)))
       [%manifest ~]                     (give (ok 'application/manifest+json' (as-octs:mimes:html (en:json:html manifest))))
       [%widgets ?(%timers %tonight %list) ~]  (give (ok 'text/html' (file /web/widgets/[i.t.site]/html)))

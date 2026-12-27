@@ -30,7 +30,7 @@
 
 `/savor` on your ship lists the recipes you've made public and nothing else. Each has its own address, such as `/savor/lemony-lentil-soup`. Visitors can scale, print, cook and run timers, all in their own browser. They see the whole recipe, its notes included, but never your ratings, plan, list or pantry.
 
-In [Vantage](https://github.com/nosfyl/vantage), add it under **Settings → Visitors → Edit**. Savor also has widgets for timers, tonight and the shopping list, and its recipes show up in the launcher.
+In [Vantage](https://github.com/nosfyl/vantage), add it under **Settings → Visitors → Edit**. Savor also has widgets for timers, tonight and the shopping list, and its recipes show up in the launcher, where you can also type `timer 10m pasta` or `add 2 lemons, milk`.
 
 ## Working on it
 

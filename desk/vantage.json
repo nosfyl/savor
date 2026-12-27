@@ -1,4 +1,5 @@
 {
+  "actions": "/apps/savor/actions",
   "public": "/savor",
   "search": "/apps/savor/api/search",
   "widgets": [
