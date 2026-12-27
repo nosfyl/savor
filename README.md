@@ -9,6 +9,8 @@
   Flip through the box, scale a recipe to what you have, cook with the timers running.
 </p>
 
+**Install:** `|install ~nosfyl %savor` in your dojo, or search ~nosfyl in Landscape.
+
 ## What it does
 
 - **Box**: a rolodex you turn with the wheel, arrow keys, a drag or the first letter. Or a grid. Search, tags, favourites, a dice, and a sort by what's already in the pantry.
@@ -34,6 +36,6 @@ In [Vantage](https://github.com/nosfyl/vantage), add it under **Settings → Vis
 
 `desk/app/savor.hoon` is the agent, `desk/web/` the page. `food.js` has the cooking maths: parsing, units, scaling, aisles. No build step.
 
-`./dev.sh` pushes the desk to a development ship.
+`./dev.sh` pushes the desk to a development ship, `./deploy/nosfyl.sh update` to ~nosfyl and so to everyone who installed it.
 
 MIT
