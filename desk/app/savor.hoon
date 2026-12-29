@@ -38,7 +38,7 @@
 ::    kind and size, and that it's a json object.  timers live here so they
 ::    still ring when no page is open, and show on every device
 ::
-/+  default-agent, dbug, server
+/+  default-agent, dbug, server, fresh
 |%
 +$  kind   ?(%recipe %cook %plan %shop %pantry)
 +$  rec    [=kind at=@da body=@t]
@@ -178,7 +178,9 @@
 ++  handle
   |=  [eyre-id=@ta req=inbound-request:eyre]
   ^-  (quip card state-1)
-  =/  give  (cury give-simple-payload:app:server eyre-id)
+  =/  give
+    |=  p=simple-payload:http
+    (give-simple-payload:app:server eyre-id (~(send fresh bowl req) p))
   =/  code  |=(n=@ud `(list card)`(give [[n ~] ~]))
   =/  made
     |=  n=@ud
