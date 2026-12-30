@@ -218,6 +218,8 @@
       [%actions ~]                      (give (ok 'text/javascript' (file /web/actions/js)))
       [%starters ~]                     (give (ok 'text/javascript' (file /web/starters/js)))
       [%manifest ~]                     (give (ok 'application/manifest+json' (as-octs:mimes:html (en:json:html manifest))))
+      [%widgets %card ~]    (give (ok 'text/css' (file /web/widgets/card/css)))
+      [%widgets %common ~]  (give (ok 'text/javascript' (file /web/widgets/card/js)))
       [%widgets ?(%timers %tonight %list) ~]  (give (ok 'text/html' (file /web/widgets/[i.t.site]/html)))
       [%photo @ ~]                      (give (photo (rush i.t.site dem)))
     ==
